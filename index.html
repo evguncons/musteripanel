@@ -1038,7 +1038,7 @@ function parseAnyDate(dStr) {
     if (!dStr) return 0;
     var str = String(dStr).trim();
     
-    var trRegex = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{1,2}))?/;
+    var trRegex = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/;
     var match = str.match(trRegex);
     if (match) {
         var dd = parseInt(match[1], 10);
@@ -1046,11 +1046,11 @@ function parseAnyDate(dStr) {
         var yyyy = parseInt(match[3], 10);
         var hh = match[4] ? parseInt(match[4], 10) : 0;
         var min = match[5] ? parseInt(match[5], 10) : 0;
-        var d2 = new Date(yyyy, mm, dd, hh, min, 0);
+        var d2 = new Date(yyyy, mm, dd, hh, min, Number(match[6] || 0));
         if (!isNaN(d2.getTime())) return d2.getTime();
     }
     
-    var isoRegex = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2}))?/;
+    var isoRegex = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/;
     var isoMatch = str.match(isoRegex);
     if (isoMatch) {
         var yyyy = parseInt(isoMatch[1], 10);
@@ -1058,7 +1058,7 @@ function parseAnyDate(dStr) {
         var dd = parseInt(isoMatch[3], 10);
         var hh = isoMatch[4] ? parseInt(isoMatch[4], 10) : 0;
         var min = isoMatch[5] ? parseInt(isoMatch[5], 10) : 0;
-        var dIso = new Date(yyyy, mm, dd, hh, min, 0);
+        var dIso = new Date(yyyy, mm, dd, hh, min, Number(isoMatch[6] || 0));
         if (!isNaN(dIso.getTime())) return dIso.getTime();
     }
     
@@ -1976,7 +1976,7 @@ function getCiroLogView() {
     var prevDate = previous ? new Date(previous.time) : null;
     var sameMonth = prevDate && date.getFullYear() === prevDate.getFullYear() && date.getMonth() === prevDate.getMonth();
     return {
-      t: String(date.getDate()).padStart(2, '0') + '.' + String(date.getMonth() + 1).padStart(2, '0') + '.' + date.getFullYear() + ' ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0'), time: log.time, g: log.g, b: log.b,
+      t: String(date.getDate()).padStart(2, '0') + '.' + String(date.getMonth() + 1).padStart(2, '0') + '.' + date.getFullYear() + ' ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0') + ':' + String(date.getSeconds()).padStart(2, '0'), time: log.time, g: log.g, b: log.b,
       delta: sameMonth ? log.g - previous.g : 0,
       branchDeltas: log.b.map(function(value, i) { return sameMonth ? value - (previous.b[i] || 0) : 0; }),
       baseline: !sameMonth
