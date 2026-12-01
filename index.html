@@ -233,7 +233,7 @@ body.dark .theme-toggle .knob{transform:translateX(20px)}
           <div style="display:flex;align-items:center;gap:.5rem;margin-top:.3rem">
             <div class="pulse"></div>
             <div style="position:relative;display:flex;align-items:center; background:var(--surface2); padding: 0.2rem 0.6rem; border-radius: 6px; border: 1px solid var(--border)">
-              <select id="currentPeriod" onchange="refreshData()" style="appearance:none;background:transparent;border:none;font-size:.75rem;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:.08em;outline:none;cursor:pointer;padding-right:1.2rem;font-family:'Plus Jakarta Sans',sans-serif"></select>
+              <select id="currentPeriod" onchange="setCustomerDataReady(false); refreshData()" style="appearance:none;background:transparent;border:none;font-size:.75rem;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:.08em;outline:none;cursor:pointer;padding-right:1.2rem;font-family:'Plus Jakarta Sans',sans-serif"></select>
               <i class="fas fa-chevron-down" style="position:absolute;right:0.4rem;font-size:.6rem;color:var(--text3);pointer-events:none"></i>
             </div>
           </div>
@@ -293,6 +293,8 @@ body.dark .theme-toggle .knob{transform:translateX(20px)}
 
   <!-- MÜŞTERİ KAYIT GÖRÜNÜMÜ -->
   <div id="view-entry" class="tab-content active">
+    <p id="customerDataStatus" role="status" style="padding:1rem">Müşteri verileri yükleniyor. Kayıt işlemleri yükleme tamamlandığında açılacak.</p>
+    <div id="customerEntryControls" inert>
     
     <!-- EXCEL / META LEADS TOPLU YÜKLEME KARTI -->
     <div class="card" style="margin-bottom: 1.5rem; border-top: 4px solid var(--sys-green);">
@@ -441,6 +443,7 @@ body.dark .theme-toggle .knob{transform:translateX(20px)}
           <button onclick="submitAllRows()" id="submitBtn" class="btn btn-primary" style="min-width:180px; font-size:1rem;"><i class="fas fa-paper-plane mr-1"></i> Hepsini Kaydet</button>
         </div>
       </div>
+    </div>
     </div>
   </div>
 
@@ -1239,6 +1242,7 @@ if (dropZone) {
 }
 
 function handleExcelFileUpload(files, format) {
+  if (!customerDataReady) return;
   if (!files || !files[0]) return;
   var file = files[0];
   var reader = new FileReader();
@@ -1631,6 +1635,7 @@ function clearExcelImport() {
 }
 
 async function submitExcelBatch() {
+  if (!customerDataReady) return;
   var btn = document.getElementById('btnSaveExcelBatch');
   if (btn.disabled) return;
   var readyRows = getSelectedExcelRows();
@@ -1775,7 +1780,10 @@ function switchTab(tab){
     }
     if(nav) nav.classList[t===tab?'add':'remove']('active');
   });
-  if(tab==='dashboard') renderDashCharts();
+  if(tab==='dashboard') { renderDashCharts(); renderDashTopBranches(); }
+  if(tab==='performance') renderPerformance();
+  if(tab==='sales') updateSalesView();
+  if(tab==='log') fetchData();
   if(tab==='category'){
     if(!catAnalyticsRendered && allRecordsData.length>0){
       catAnalyticsRendered=true;
@@ -1825,6 +1833,14 @@ function populateSalesBranchFilter() {
     if(currVal) sel.value = currVal;
 }
 
+var customerDataReady = false;
+function setCustomerDataReady(ready, message) {
+  customerDataReady = ready;
+  document.getElementById('customerEntryControls').inert = !ready;
+  var status = document.getElementById('customerDataStatus');
+  status.hidden = ready;
+  status.textContent = message || 'Müşteri verileri yükleniyor. Kayıt işlemleri yükleme tamamlandığında açılacak.';
+}
 var isFetchingData = false;
 var fetchRetryTimeout = null;
 
@@ -1885,15 +1901,17 @@ function applyDashboardData(data, isFromCache = false) {
   dashboardWarning.textContent = issues.join('\n');
   dashboardWarning.style.display = issues.length ? 'block' : 'none';
 
-  allSnapLogs = data.snapLogs || [];
-  snapLogsError = data.snapLogsError || '';
+  if (data.logsIncluded !== false) {
+    allSnapLogs = data.snapLogs || [];
+    snapLogsError = data.snapLogsError || '';
+  }
   branchNamesData = data.branchNames || [];
   document.querySelectorAll('#inputContainer .inp-contact').forEach(function(input) { checkDuplicatePhone(input); });
   if (activeDuplicatePrompt) loadDuplicateMonthHistory(activeDuplicatePrompt);
 
-  renderPerformance();
-  updateSalesView();
-  renderDashTopBranches();
+  if (currentTab === 'performance') renderPerformance();
+  if (currentTab === 'sales') updateSalesView();
+  if (currentTab === 'dashboard') renderDashTopBranches();
 
   if (currentTab === 'dashboard') renderDashCharts();
   if (currentTab === 'category') {
@@ -1921,13 +1939,14 @@ function applyDashboardData(data, isFromCache = false) {
 function refreshData(isPeriodChange = false){
   var period = document.getElementById('currentPeriod') ? document.getElementById('currentPeriod').value : '';
   if (fetchRetryTimeout) { clearTimeout(fetchRetryTimeout); fetchRetryTimeout = null; }
-  loadCachedDashboardData(period);
+  if (!customerDataReady) loadCachedDashboardData(period);
   fetchData(true);
 }
 
 async function fetchData(isManualTrigger = false){
   if(isFetchingData) return;
   isFetchingData = true;
+  var includeLogs = currentTab === 'log';
 
   var refreshIcon = document.querySelector('button[title="Verileri Yenile"] i');
   if (refreshIcon) refreshIcon.classList.add('fa-spin');
@@ -1935,21 +1954,25 @@ async function fetchData(isManualTrigger = false){
   var period = document.getElementById('currentPeriod') ? document.getElementById('currentPeriod').value : '';
   
   try{
-    var res = await fetch(GAS_URL + '?action=getDashboardData&period=' + encodeURIComponent(period) + '&t=' + Date.now());
+    var res = await fetch(GAS_URL + '?action=getDashboardData&period=' + encodeURIComponent(period) + (includeLogs ? '' : '&includeLogs=0') + '&t=' + Date.now());
     var data = await res.json();
     var selectedPeriod = document.getElementById('currentPeriod') ? document.getElementById('currentPeriod').value : '';
     if (selectedPeriod !== period) return;
     if(res.ok && data && Array.isArray(data.records)){
       saveDashboardDataToCache(data, period);
       applyDashboardData(data, false);
+      setCustomerDataReady(!(data.dataWarnings || []).length, 'Bazı şubelerin verileri alınamadı. Yenile düğmesiyle tekrar deneyin.');
+    } else {
+      throw new Error('Müşteri verileri alınamadı.');
     }
   }catch(e){
+    if (!customerDataReady) setCustomerDataReady(false, 'Müşteri verileri alınamadı. Yenile düğmesiyle tekrar deneyin.');
     console.error("fetchData Hatası:", e);
   } finally {
     isFetchingData = false;
     if (refreshIcon) refreshIcon.classList.remove('fa-spin');
     var latestPeriod = document.getElementById('currentPeriod') ? document.getElementById('currentPeriod').value : '';
-    if (latestPeriod !== period) fetchData(true);
+    if (latestPeriod !== period || (!includeLogs && currentTab === 'log')) fetchData(true);
   }
 }
 
@@ -2964,6 +2987,7 @@ function checkDuplicatePhone(inp, forcePrompt) {
 }
 
 async function submitAllRows(){
+  if (!customerDataReady) return;
   var submitButton = document.getElementById('submitBtn');
   if (submitButton && submitButton.disabled) return;
   var rows=document.querySelectorAll('#inputContainer > .entry-card');
@@ -3211,6 +3235,7 @@ function handleSmartParserPaste(event) {
 }
 
 function applySmartParsing() {
+  if (!customerDataReady) return;
     var parserInput = document.getElementById('smartParserInput');
     var rawText = (parserInput.value || "").normalize("NFKC");
     if(!rawText.trim()) return;
