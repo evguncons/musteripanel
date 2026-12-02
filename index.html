@@ -3129,7 +3129,10 @@ var callCustomerNames = new Set(('Ahmet Mehmet Mustafa Ali Hüseyin Hasan İbrah
   'Ayşe Fatma Emine Hatice Zeynep Elif Meryem Esra Ebru Necla Sıdıka Firdevs Kübra Betül Büşra Derya Ece Eda Seda Selin Sibel Aylin Aysel Aslı Aysun Pelin İrem Dilek Sevim Nermin Nur Nurgül Gül Gülşen Gülcan Fadime Zehra Hacer Yasemin Tuğba Özlem Melike Damla Merve Rabia Sümeyye Sema Nazlı Hilal Ceren Gamze Bahar Burcu Gizem Hande Melis Nisa Eylül Azra Defne').split(/\s+/).map(normalizeLocationString));
 
 function parseCallCustomer(line) {
-  var match = line.trim().match(/^(?:\+?90\s*|0\s*)?(5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2})\s+(.+?)\s+@\s*(.+)$/u);
+  var message = line.replace(/[\u200e\u200f]/g, '').trim()
+    .replace(/^\[\d{1,2}:\d{2}(?::\d{2})?,\s*\d{1,2}[./]\d{1,2}[./]\d{2,4}\]\s*[^:]+:\s*/, '')
+    .replace(/\\\s*$/, '').trim();
+  var match = message.match(/^(?:\+?90\s*|0\s*)?(5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2})\s+(.+?)\s+@\s*(.+)$/u);
   if (!match) return null;
   var words = match[2].split(/[\s–—-]+/);
   var name = '';
