@@ -120,6 +120,16 @@ select.inp{appearance:none;line-height:1.5;background-image:url("data:image/svg+
 
 .modal-bg{position:fixed;inset:0;z-index:999;background:rgba(15,23,42,.6);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:1rem; opacity:0; visibility:hidden; transition:all 0.3s ease;}
 .modal-bg.show { opacity:1; visibility:visible; }
+.customer-data-popup{position:fixed;z-index:900;right:1.25rem;bottom:1.25rem;width:min(26rem,calc(100% - 2.5rem));padding:1rem 1.15rem;border:1px solid var(--border);border-radius:16px;background:var(--card-bg);box-shadow:0 14px 40px #0004;color:var(--text);animation:customer-popup-in .2s ease-out}
+.customer-data-popup[hidden],.customer-data-popup [hidden]{display:none}
+.customer-data-heading{display:flex;align-items:center;gap:.7rem;font-weight:800}
+.customer-data-spinner{width:1.1rem;height:1.1rem;border:2px solid var(--border);border-top-color:var(--sys-blue);border-radius:50%;animation:customer-spin .8s linear infinite}
+.customer-data-popup p{font-size:.85rem;color:var(--text2);margin:.5rem 0 0}
+.customer-data-popup button{margin-top:.8rem}
+#customerEntryControls[inert]{opacity:.5}
+@keyframes customer-spin{to{transform:rotate(360deg)}}
+@keyframes customer-popup-in{from{opacity:0;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){.customer-data-popup,.customer-data-spinner{animation:none}}
 .modal-content { transform:scale(0.95); transition:all 0.3s cubic-bezier(0.4, 0, 0.2, 1); max-height: 90vh; display: flex; flex-direction: column;}
 .modal-bg.show .modal-content { transform:scale(1); }
 
@@ -292,8 +302,14 @@ body.dark .theme-toggle .knob{transform:translateX(20px)}
   </div>
 
   <!-- MÜŞTERİ KAYIT GÖRÜNÜMÜ -->
+  <aside id="customerDataPopup" class="customer-data-popup" aria-label="Müşteri verilerinin durumu">
+    <div role="status">
+      <div class="customer-data-heading"><span id="customerDataSpinner" class="customer-data-spinner" aria-hidden="true"></span><span id="customerDataTitle">Müşteri verileri yükleniyor…</span></div>
+      <p id="customerDataStatus">Kayıt işlemleri yükleme tamamlandığında açılacak.</p>
+    </div>
+    <button type="button" id="customerDataRetry" class="btn btn-primary btn-sm" onclick="refreshData()" hidden>Tekrar dene</button>
+  </aside>
   <div id="view-entry" class="tab-content active">
-    <p id="customerDataStatus" role="status" style="padding:1rem">Müşteri verileri yükleniyor. Kayıt işlemleri yükleme tamamlandığında açılacak.</p>
     <div id="customerEntryControls" inert>
     
     <!-- EXCEL / META LEADS TOPLU YÜKLEME KARTI -->
@@ -1837,9 +1853,12 @@ var customerDataReady = false;
 function setCustomerDataReady(ready, message) {
   customerDataReady = ready;
   document.getElementById('customerEntryControls').inert = !ready;
-  var status = document.getElementById('customerDataStatus');
-  status.hidden = ready;
-  status.textContent = message || 'Müşteri verileri yükleniyor. Kayıt işlemleri yükleme tamamlandığında açılacak.';
+  document.getElementById('customerDataPopup').hidden = ready;
+  if (ready) return;
+  document.getElementById('customerDataTitle').textContent = message ? 'Yükleme tamamlanamadı' : 'Müşteri verileri yükleniyor…';
+  document.getElementById('customerDataSpinner').hidden = !!message;
+  document.getElementById('customerDataRetry').hidden = !message;
+  document.getElementById('customerDataStatus').textContent = message || 'Kayıt işlemleri yükleme tamamlandığında açılacak.';
 }
 var isFetchingData = false;
 var fetchRetryTimeout = null;
@@ -1946,6 +1965,7 @@ function refreshData(isPeriodChange = false){
 async function fetchData(isManualTrigger = false){
   if(isFetchingData) return;
   isFetchingData = true;
+  if (!customerDataReady) setCustomerDataReady(false);
   var includeLogs = currentTab === 'log';
 
   var refreshIcon = document.querySelector('button[title="Verileri Yenile"] i');
@@ -3090,7 +3110,7 @@ function inferProductCategory(product) {
       ['Baza+Yatak+Başlık', /baza|yatak|baslik/],
       ['Beyaz Eşya', /buzdolabi|camasir makinesi|bulasik makinesi|kurutma makinesi|derin dondurucu|ankastre|davlumbaz|firin|ocak/],
       ['Elektrikli-Benzinli Araç', /scooter|motosiklet|bisiklet|elektrikli arac/],
-      ['Elektronik', /telefon|televizyon|\btv\b(?!\s+unitesi)|bilgisayar|laptop|notebook|tablet|kulaklik|hoparlor|oyun konsolu|playstation|monitor|akilli saat|iphone|galaxy/],
+      ['Elektronik', /telefon|televizyon|\btv\b(?!\s+unitesi)|bilgisayar|laptop|notebook|tablet|kulaklik|hoparlor|oyun konsolu|playstation|\bps\s*[345]\b|\bxbox\b|monitor|akilli saat|iphone|galaxy/],
       ['Elektrikli Ev Aletleri', /supurge|airfryer|fritoz|kahve|cay makinesi|cayci|kettle|blender|mikser|tost|utu|vantilator|isitici|sac kurutma|robot/],
       ['Mobilya Aksesuarı', /sehpa|z sehpa|dresuar|puf/],
       ['Mobilya', /koltuk|kanepe|kose takim|yemek odasi|yatak odasi|gardirop|dolap|masa|sandalye|konsol|tv unitesi/],
@@ -3105,7 +3125,40 @@ function inferProductCategory(product) {
     return match ? match[0] : 'GENEL ÜRÜN BİLGİSİ';
 }
 
+var callCustomerNames = new Set(('Ahmet Mehmet Mustafa Ali Hüseyin Hasan İbrahim Yusuf Ömer Osman Murat Emre Burak Kaan Alperen Batuhan Enes Mert Eren Kerem Cem Can Deniz Ümit Fatih Ergun Hakan Serkan Tolga Onur Oğuz Savaş Barış Sinan Berk Arda Emir Eymen Yiğit Uğur Gökhan İsmail Ramazan Abdullah Adem Furkan İrfan Levent Orhan Yasin Halil Salih Metin Selim Kadir Volkan Bülent Engin İsmail Umut ' +
+  'Ayşe Fatma Emine Hatice Zeynep Elif Meryem Esra Ebru Necla Sıdıka Firdevs Kübra Betül Büşra Derya Ece Eda Seda Selin Sibel Aylin Aysel Aslı Aysun Pelin İrem Dilek Sevim Nermin Nur Nurgül Gül Gülşen Gülcan Fadime Zehra Hacer Yasemin Tuğba Özlem Melike Damla Merve Rabia Sümeyye Sema Nazlı Hilal Ceren Gamze Bahar Burcu Gizem Hande Melis Nisa Eylül Azra Defne').split(/\s+/).map(normalizeLocationString));
+
+function parseCallCustomer(line) {
+  var match = line.trim().match(/^(?:\+?90\s*|0\s*)?(5\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2})\s+(.+?)\s+@\s*(.+)$/u);
+  if (!match) return null;
+  var words = match[2].split(/[\s–—-]+/);
+  var name = '';
+  if (callCustomerNames.has(normalizeLocationString(words[0]))) {
+    var count = 1;
+    if (/^(bey|hanim)$/.test(normalizeLocationString(words[1]))) count = 2;
+    else if (/^\p{L}+$/u.test(words[1] || '') &&
+      inferProductCategory(words.slice(1, 3).join(' ')) === 'GENEL ÜRÜN BİLGİSİ' &&
+      !/^(sorar|fiyat|taksit|limit|bilgi|urun|almak|ister)$/.test(normalizeLocationString(words[1]))) count = 2;
+    name = words.splice(0, count).map(function(word) {
+      var lower = word.toLocaleLowerCase('tr-TR');
+      return lower.charAt(0).toLocaleUpperCase('tr-TR') + lower.slice(1);
+    }).join(' ');
+  }
+  var end = words.findIndex(function(word) {
+    return /^(?:sorar|soruyor|fiyat\w*|taksit\w*|almak|ister|istiyor|uygun)$/.test(normalizeLocationString(word));
+  });
+  var product = (end < 0 ? words : words.slice(0, end)).join(' ');
+  var isLimit = /^limit(?:\s|$)/.test(normalizeLocationString(product));
+  var branch = mapLocationToBranch(match[3].trim().replace(/^\S+\s+/, '')) || '';
+  return {
+    name: name, contact: match[1].replace(/\D/g, ''), branch: branch, media: 'Çağrı',
+    product: product || 'ÜRÜN BİLGİSİ', category: isLimit ? 'LİMİT ÖĞREN' : inferProductCategory(product), date: ''
+  };
+}
+
 function parseSmartCustomer(rawText, clipboardLinks) {
+    var call = parseCallCustomer(String(rawText || '').replace(/&#x20;|&nbsp;/gi, ' '));
+    if (call) return call;
     var text = String(rawText || '').normalize('NFKC').replace(/\r\n?/g, '\n');
     function plain(value) {
       return value.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -3241,7 +3294,24 @@ function applySmartParsing() {
     if(!rawText.trim()) return;
 
     var clipboardLinks = parserInput._smartClipboardText && parserInput._smartClipboardText.normalize('NFKC').trim() === rawText.trim() ? parserInput._smartClipboardLinks : '';
-    var parsed = parseSmartCustomer(rawText, clipboardLinks);
+    var lines = rawText.replace(/&#x20;|&nbsp;/gi, ' ').split(/\r?\n/).map(function(line) { return line.trim(); }).filter(Boolean);
+    var calls = lines.map(parseCallCustomer);
+    var records = calls.every(Boolean) ? calls : [parseSmartCustomer(rawText, clipboardLinks)];
+    records.forEach(addParsedCustomerRow);
+    parserInput.value = '';
+    parserInput._smartClipboardLinks = '';
+    parserInput._smartClipboardText = '';
+    if (records.length > 1) {
+      showToast(records.length + ' çağrı satırı eklendi. Kaydetmeden önce bilgileri kontrol edin.');
+      return;
+    }
+    var parsed = records[0];
+    if (parsed.mediaAssumed) showToast('Kaynak belirtilmediği için Instagram seçildi. Geliş medyasını kontrol edin.');
+    else if (parsed.branch) showToast('✓ Metin satıra dönüştürüldü (' + parsed.branch.replace(' Şubesi', '') + ').');
+    else showToast('Şube atanamadı. Kaydetmeden önce şubeyi kontrol edin.');
+}
+
+function addParsedCustomerRow(parsed) {
     var branch = parsed.branch;
 
     var rows = document.querySelectorAll('#inputContainer > .entry-card');
@@ -3274,19 +3344,6 @@ function applySmartParsing() {
     targetRow.querySelector('.inp-product').value = parsed.product;
     checkDuplicatePhone(targetRow.querySelector('.inp-contact'));
 
-    document.getElementById('smartParserInput').value = '';
-    parserInput._smartClipboardLinks = '';
-    parserInput._smartClipboardText = '';
-    if (parsed.mediaAssumed) {
-      showToast('Kaynak belirtilmediği için Instagram seçildi. Geliş medyasını kontrol edin.');
-      return;
-    }
-    
-    if (branch) {
-      showToast('✓ Metin satıra dönüştürüldü (' + branch.replace(' Şubesi', '') + ').');
-    } else {
-      showToast('⚠️ Müşteri konumu mağaza ağımız dışındadır (Trabzon, Ankara vb.). Şube atanmadı.');
-    }
 }
 </script>
 </body>
