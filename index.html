@@ -1292,6 +1292,16 @@ function handleExcelFileUpload(files, format) {
   reader.readAsArrayBuffer(file);
 }
 
+function readExcelProduct(row, headers) {
+  var matches = headers.map(function(header, index) {
+    return /^(?:urun|product|item|model|ilgilendigi urun|ilgilendiginiz urun|istediginiz urun|hangi urun|hangi urunle|hangi urunlerle)(?:\s|$)/.test(header) &&
+      !/\b(?:kategori|category|sku|kod|kodu|fiyat|fiyati|adet|id)\b/.test(header) ? String(row[index] ?? '').trim() : '';
+  });
+  return matches.find(function(value) {
+    return value && !/^(?:urun bilgisi|genel urun bilgisi|yok|belirtilmedi)$/.test(normalizeLocationString(value));
+  }) || '';
+}
+
 function prepareClaudeLeadRows(rows) {
   var headerIndex = rows.findIndex(function(row) {
     var headers = row.map(normalizeLocationString);
@@ -1312,7 +1322,7 @@ function prepareClaudeLeadRows(rows) {
     var district = districtIndex < 0 ? '' : String(row[districtIndex] || '').trim();
     if (!name && !phone && !city && !district) return;
     var clues = ['ad name', 'adset name', 'form name', 'campaign name'].map(function(key) { return cell(row, [key]); });
-    var product = cell(row, ['product', 'urun', 'ilgilendigi urun']);
+    var product = readExcelProduct(row, headers);
     if (!product) {
       if (clues.some(function(value) { return /limit.*(?:ogren|sorgula)/.test(normalizeLocationString(value)); })) product = 'LİMİT ÖĞRENME';
       else product = clues.find(function(value) { return value && inferProductCategory(value) !== 'GENEL ÜRÜN BİLGİSİ'; }) || 'ÜRÜN BİLGİSİ';
@@ -1337,7 +1347,7 @@ function prepareClaudeExcelRows(rows) {
   var columns = {
     name: column(['ad soyad']), phone: column(['irtibat numarasi', 'telefon']),
     city: column(['il sehir form', 'il sehir', 'sehir', 'il']), district: column(['ilce']),
-    date: column(['tarih']), time: column(['saat']), product: column(['ilgilendigi urun', 'urun', 'urun adi']),
+    date: column(['tarih']), time: column(['saat']),
     source: column(['kaynak', 'gelis medyasi', 'medya']), note: column(['not'])
   };
   if (columns.city < 0) throw new Error('Claude şablonunda İl / Şehir (form) sütunu bulunamadı.');
@@ -1350,7 +1360,7 @@ function prepareClaudeExcelRows(rows) {
     mapped[14] = cell(row, 'phone');
     mapped[15] = [cell(row, 'city'), cell(row, 'district')].filter(Boolean).join(' / ');
     mapped[1] = [cell(row, 'date'), cell(row, 'time')].filter(Boolean).join(' ');
-    var product = cell(row, 'product');
+    var product = readExcelProduct(row, headers);
     var source = normalizeLocationString(cell(row, 'source'));
     var media = /instagram|\big\b/.test(source) ? 'Instagram' : /whats\s*app|\bwp\b/.test(source) ? 'Whatsapp' :
       /web|site/.test(source) ? 'Web Sitesi Form' : /sms/.test(source) ? 'SMS LİNK' : /cagri|telefon/.test(source) ? 'Çağrı' : 'Facebook';
@@ -3107,11 +3117,11 @@ function inferProductCategory(product) {
     var text = normalizeLocationString(product);
     var rules = [
       ['Bebek ve Çocuk', /bebek|cocuk|oyuncak|puset/],
-      ['Baza+Yatak+Başlık', /baza|yatak|baslik/],
-      ['Beyaz Eşya', /buzdolabi|camasir makinesi|bulasik makinesi|kurutma makinesi|derin dondurucu|ankastre|davlumbaz|firin|ocak/],
-      ['Elektrikli-Benzinli Araç', /scooter|motosiklet|bisiklet|elektrikli arac/],
-      ['Elektronik', /telefon|televizyon|\btv\b(?!\s+unitesi)|bilgisayar|laptop|notebook|tablet|kulaklik|hoparlor|oyun konsolu|playstation|\bps\s*[345]\b|\bxbox\b|monitor|akilli saat|iphone|galaxy/],
-      ['Elektrikli Ev Aletleri', /supurge|airfryer|fritoz|kahve|cay makinesi|cayci|kettle|blender|mikser|tost|utu|vantilator|isitici|sac kurutma|robot/],
+      ['Baza+Yatak+Başlık', /baza|yatak(?!\s+odasi)|baslik/],
+      ['Beyaz Eşya', /buz\s*dolabi|(?:camasir|bulasik|kurutma)\s*mak|derin dondurucu|ankastre|davlumbaz|firin|\bocak\b|\bklima\b|beyaz esya/],
+      ['Elektrikli-Benzinli Araç', /scooter|motosiklet|bisiklet|elektrikli arac|\b(?:volta|rks|yuki|mondial)\b/],
+      ['Elektronik', /telefon|televizyon|\btv\b(?!\s+unitesi)|\b(?:qled|oled|uhd|smart tv)\b|bilgisayar|laptop|notebook|tablet|kulaklik|hoparlor|oyun konsolu|playstation|\bps\s*[345]\b|\bxbox\b|monitor|akilli saat|iphone|galaxy|\b(?:redmi|poco|macbook|ipad|airpods)\b|\bsamsung\s+[as]\s*\d{2}\b/],
+      ['Elektrikli Ev Aletleri', /supurge|air\s*fryer|fritoz|kahve mak|cay mak|cayci|kettle|blender|mikser|tost|\butu\b|vantilator|isitici|sac kurutma|robot|\b(?:dyson|roborock)\b/],
       ['Mobilya Aksesuarı', /sehpa|z sehpa|dresuar|puf/],
       ['Mobilya', /koltuk|kanepe|kose takim|yemek odasi|yatak odasi|gardirop|dolap|masa|sandalye|konsol|tv unitesi/],
       ['Halı', /hali|kilim|yolluk/],
